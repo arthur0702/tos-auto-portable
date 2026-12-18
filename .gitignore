@@ -1,0 +1,17 @@
+# Python 暫存
+__pycache__/
+
+# 個人設定、記錄、截圖
+/tos_board/gui_settings*.json
+/tos_board/board_config.json
+/tos_board/stay_awake_orig.txt
+/tos_board/logs/
+/tos_board/samples/
+/tos_board/scripts/
+
+# QtScrcpy 記住的裝置（含手機序號）
+/QtScrcpy-win-x64-v4.1.1/config/userdata.ini
+
+# 開發版專用（內容是開發資料夾的安裝與測試）
+/tos_board/README.md
+/tos_board/run_tests.bat

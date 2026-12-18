@@ -1,0 +1,360 @@
+{
+ "SI090": {
+  "family": "first_combo_exact",
+  "name": "首消10Combo盾（只能剛好 10）",
+  "n": 10
+ },
+ "SI089": {
+  "family": "first_combo_exact",
+  "name": "首消9Combo盾（只能剛好 9）",
+  "n": 9
+ },
+ "SKI191": {
+  "family": "attr3",
+  "name": "強化三屬盾",
+  "n_colors": 3
+ },
+ "SKI092": {
+  "family": "attr3",
+  "name": "三屬盾",
+  "n_colors": 3
+ },
+ "SKI094": {
+  "family": "attr5",
+  "name": "五屬盾",
+  "colors": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ]
+ },
+ "SKI190": {
+  "family": "attr5",
+  "name": "強化五屬盾",
+  "colors": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ]
+ },
+ "SI106": {
+  "family": "combo_plus",
+  "name": "8+Combo追擊盾",
+  "n": 8
+ },
+ "SI104": {
+  "family": "combo_plus",
+  "name": "6+Combo追擊盾",
+  "n": 6
+ },
+ "SKI187": {
+  "family": "attr4",
+  "name": "隨機四屬盾",
+  "n_colors": 4
+ },
+ "SKI192": {
+  "family": "attr4",
+  "name": "隨機強化四屬盾",
+  "n_colors": 4
+ },
+ "SI034": {
+  "family": "single_group",
+  "name": "單次7+光符石盾",
+  "color": 4,
+  "n": 7
+ },
+ "SI032": {
+  "family": "single_group",
+  "name": "單次7+火符石盾",
+  "color": 2,
+  "n": 7
+ },
+ "SKI072": {
+  "family": "clear_all",
+  "name": "首消全水盾",
+  "color": 1
+ },
+ "SKI073": {
+  "family": "clear_all",
+  "name": "首消全木盾",
+  "color": 3
+ },
+ "SI043": {
+  "family": "ban",
+  "name": "心禁消",
+  "color": 6
+ },
+ "SI042": {
+  "family": "ban",
+  "name": "暗禁消",
+  "color": 5
+ },
+ "SI441": {
+  "family": "equal_combo",
+  "name": "五屬Combo相等盾",
+  "colors": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ]
+ },
+ "SI120": {
+  "family": "equal_combo",
+  "name": "五屬Combo相等盾",
+  "colors": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ]
+ },
+ "SKI1378": {
+  "family": "first_only",
+  "name": "只能首消"
+ },
+ "ESNG001": {
+  "family": "first_only",
+  "name": "1回只能首消"
+ },
+ "SKI1520": {
+  "family": "combo_cap",
+  "name": "≤1Combo盾",
+  "n": 1
+ },
+ "SKI1524": {
+  "family": "combo_cap",
+  "name": "≤5Combo盾",
+  "n": 5
+ },
+ "SI103": {
+  "family": "combo_plus",
+  "name": "5+Combo追擊盾",
+  "n": 5
+ },
+ "SI035": {
+  "family": "single_group",
+  "name": "單次7+暗符石盾",
+  "color": 5,
+  "n": 7
+ },
+ "SI031": {
+  "family": "single_group",
+  "name": "單次7+水符石盾",
+  "color": 1,
+  "n": 7
+ },
+ "SI033": {
+  "family": "single_group",
+  "name": "單次7+木符石盾",
+  "color": 3,
+  "n": 7
+ },
+ "SI107": {
+  "family": "combo_plus",
+  "name": "9+Combo追擊盾",
+  "n": 9
+ },
+ "SI036": {
+  "family": "single_group",
+  "name": "單次7+心符石盾",
+  "color": 6,
+  "n": 7
+ },
+ "SI102": {
+  "family": "combo_plus",
+  "name": "4+Combo追擊盾",
+  "n": 4
+ },
+ "SI038": {
+  "family": "ban",
+  "name": "水禁消",
+  "color": 1
+ },
+ "SI039": {
+  "family": "ban",
+  "name": "火禁消",
+  "color": 2
+ },
+ "SI108": {
+  "family": "combo_plus",
+  "name": "10+Combo追擊盾",
+  "n": 10
+ },
+ "SI040": {
+  "family": "ban",
+  "name": "木禁消",
+  "color": 3
+ },
+ "SI041": {
+  "family": "ban",
+  "name": "光禁消",
+  "color": 4
+ },
+ "SKI1255": {
+  "family": "single_group",
+  "name": "單次5+水符石盾",
+  "color": 1,
+  "n": null
+ },
+ "SKI021": {
+  "family": "ban",
+  "name": "心禁消",
+  "color": 6
+ },
+ "SI109": {
+  "family": "combo_plus",
+  "name": "20+Combo追擊盾",
+  "n": 20
+ },
+ "SKI070": {
+  "family": "clear_all",
+  "name": "首消全光盾",
+  "color": 4
+ },
+ "SKI163": {
+  "family": "combo_plus",
+  "name": "7+Combo盾",
+  "n": 7
+ },
+ "SKI049": {
+  "family": "single_group",
+  "name": "單次5+光符石盾",
+  "color": 4,
+  "n": null
+ },
+ "SKI071": {
+  "family": "clear_all",
+  "name": "首消全火盾",
+  "color": 2
+ },
+ "SKI074": {
+  "family": "clear_all",
+  "name": "首消全暗盾",
+  "color": 5
+ },
+ "SKI048": {
+  "family": "single_group",
+  "name": "單次5+木符石盾",
+  "color": 3,
+  "n": null
+ },
+ "SKI050": {
+  "family": "single_group",
+  "name": "單次5+暗符石盾",
+  "color": 5,
+  "n": null
+ },
+ "SKI107": {
+  "family": "ban",
+  "name": "火禁消",
+  "color": 2
+ },
+ "SKI046": {
+  "family": "single_group",
+  "name": "單次5+火符石盾",
+  "color": 2,
+  "n": null
+ },
+ "SI112": {
+  "family": "equal_combo",
+  "name": "光暗Combo相等盾",
+  "colors": [
+   4,
+   5
+  ]
+ },
+ "ESNG002": {
+  "family": "first_only",
+  "name": "2回只能首消"
+ },
+ "ESNG003": {
+  "family": "first_only",
+  "name": "3回只能首消"
+ },
+ "ESNG004": {
+  "family": "first_only",
+  "name": "4回只能首消"
+ },
+ "ESNG005": {
+  "family": "first_only",
+  "name": "5回只能首消"
+ },
+ "SKI069": {
+  "family": "first_combo_exact",
+  "name": "首消6Combo盾（只能剛好 6）",
+  "n": 6
+ },
+ "SKI145": {
+  "family": "single_group",
+  "name": "單次5+心符石盾",
+  "color": 6,
+  "n": null
+ },
+ "ESNG010": {
+  "family": "first_only",
+  "name": "10回只能首消"
+ },
+ "SKI068": {
+  "family": "first_combo_exact",
+  "name": "首消5Combo盾（只能剛好 5）",
+  "n": 5
+ },
+ "SKI164": {
+  "family": "combo_plus",
+  "name": "8+Combo盾",
+  "n": 8
+ },
+ "SKI047": {
+  "family": "single_group",
+  "name": "單次6+水符石盾",
+  "color": 1,
+  "n": null
+ },
+ "SKI1529": {
+  "family": "combo_cap",
+  "name": "≤10Combo盾",
+  "n": 10
+ },
+ "SKI294": {
+  "family": "first_combo_exact",
+  "name": "首消7Combo盾（只能剛好 7）",
+  "n": 7
+ },
+ "ESC012": {
+  "family": "single_group",
+  "name": "單次20+心符石盾",
+  "color": 6,
+  "n": 20
+ },
+ "BARRIER": {
+  "family": "first_only",
+  "name": "結界地型（只能首消）"
+ },
+ "CROSS": {
+  "family": "shape",
+  "name": "十字盾（任意色）",
+  "shape": "cross",
+  "color": 0
+ },
+ "DARKSHIELD": {
+  "family": "color_count",
+  "name": "暗石護盾（累計消除暗珠才會受傷）",
+  "color": 5
+ },
+ "CHARZONE": {
+  "family": "card_zone",
+  "name": "角色地型盾（從角色起手、結束在地型）"
+ },
+ "FIRST6_PENTA": {
+  "family": "first_combo",
+  "name": "首消≥6Combo盾（五屬星）",
+  "n": 6
+ }
+}

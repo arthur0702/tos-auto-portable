@@ -1,0 +1,11 @@
+﻿神魔之塔 自動轉珠工具（可攜版）
+
+整個資料夾可以複製到任何 Windows 10/11（64 位元）電腦，不用安裝 Python。
+
+start.bat        開啟轉珠工具
+start_debug.bat  開啟轉珠工具並保留命令視窗（出錯時看錯誤訊息）
+QtScrcpy.bat     開啟手機投影
+reset_adb.bat    工具被強制關掉後手機怪怪的時候執行
+
+手機要開啟 USB 偵錯並連接電腦。設定存在 tos_board\gui_settings.json。
+這個資料夾是由 tos_board\make_portable.py 產生的，改程式後要重新產生。
