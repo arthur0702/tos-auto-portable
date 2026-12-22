@@ -31,7 +31,7 @@ from board import (H, W, NAMES, board_problems, in_battle, board_dimmed, is_qmar
                    read_board_full, read_board_multi, find_start_end, find_puzzle_zone,
                    find_wind_columns, find_bombs, find_elec_ban, barrier_board, find_race, find_streamer, find_holes, find_noclear, find_seals, find_miasma,
                    find_card_zone, card_colors, find_buoys, read_board_hue,
-                   is_blood_domain, read_board_blood, find_scorch)
+                   is_blood_domain, read_board_blood, find_scorch, find_seal_array)
 from capture import grab
 import subprocess
 
@@ -135,6 +135,7 @@ class App:
         self.banned = set()                # 禁消珠（只能移動、不能消除）
         self.shatter = set()               # 碎裂位置（位置固定；停在裡面的珠子不能消除，可以移動、經過）
         self._scan_shatter = set()
+        self._scan_sealarr = {}            # 封印石陣：{(r, c): 底下珠子顏色}（可移動、經過，停在裡面的珠子不能消除）
         self._scan_scorch = {}             # 灼熱地型：{(r, c): 底下珠子顏色}（可起手、可經過，停在裡面的珠子不能消除）
         self._scan_burn = set()
         self.guard = set()                 # 加護石（跟著珠子走；盤面上至少要留一顆）
@@ -350,6 +351,7 @@ class App:
                 "streamer": getattr(self, "_scan_streamer", None),
                 "hole": sorted(getattr(self, "_scan_hole", ())),
                 "scorch": sorted(getattr(self, "_scan_scorch", {})),
+                "sealarr": sorted(getattr(self, "_scan_sealarr", {})),
                 "noclear": sorted(getattr(self, "_scan_noclear", {}).items()),
                 "seal": sorted(getattr(self, "_scan_seal", ())),
                 "miasma": sorted(getattr(self, "_scan_miasma", ())),
@@ -782,6 +784,12 @@ class App:
             cv.create_rectangle(x0 + 3, y0 + 3, x0 + CELL - 3, y0 + CELL - 3, outline="#ff8c00", width=3, dash=(4, 3))
             cv.create_rectangle(x0 + CELL - 21, y0 + CELL - 21, x0 + CELL - 3, y0 + CELL - 3, fill="#d9480f", width=0)
             cv.create_text(x0 + CELL - 12, y0 + CELL - 12, text="灼", fill="white",
+                           font=("Microsoft JhengHei", 8, "bold"))
+        for r, c in marks.get("sealarr", ()):   # 封印石陣：亮藍虛線框 + 右下角「陣」
+            x0, y0 = c * CELL, r * CELL
+            cv.create_rectangle(x0 + 3, y0 + 3, x0 + CELL - 3, y0 + CELL - 3, outline="#22d3ee", width=3, dash=(4, 3))
+            cv.create_rectangle(x0 + CELL - 21, y0 + CELL - 21, x0 + CELL - 3, y0 + CELL - 3, fill="#0e7490", width=0)
+            cv.create_text(x0 + CELL - 12, y0 + CELL - 12, text="陣", fill="white",
                            font=("Microsoft JhengHei", 8, "bold"))
         for r, c in marks.get("banned", ()):   # 禁消珠：右下角黑底「禁」
             x0, y0 = c * CELL, r * CELL
@@ -1218,7 +1226,24 @@ class App:
             self.geo = load_or_locate(img)
             self.post(self.log, f"盤面位置 top={self.geo['top']} 格寬={self.geo['cell']:.0f}")
         self._maybe_show(img)
+        self._see_bars(img)
         return img
+
+    _bars_seen = (None, 0)   # (第幾場, 這一場的截圖看過最多疊幾條血)
+
+    def _see_bars(self, img):
+        """script 有寫 R6-2 這種規則的場次：每張截圖都數血條、記住最多幾條。
+        2026-12-22 實機：第 6 場 Boss 2 條血，回合開始那張沒讀到 2 條 → 打掉一條後剩 1 條看不出換條，R6-2 的技能沒放、GAME OVER
+        （攻擊中的截圖其實讀得到 2 條）。400 張實機截圖讀到多條的都是真的，看到一張就算。"""
+        runner = self._script_runner
+        if runner is None:
+            return
+        wave = self._wave_seen[0] if self._wave_seen else runner.wave   # 換場已經看到、還沒套用：算下一場的
+        if runner.bars_in_script(wave) < 2 or not in_battle(img, self.geo):   # 攻擊動畫中盤面是暗的，也要數
+            return
+        n = battle_wave.enemy_bars(img)
+        if self._bars_seen[0] != wave or n > self._bars_seen[1]:
+            self._bars_seen = (wave, n)
 
     def _capture(self, source, recalibrate=False, first=None, second=None):
         """完整辨識：連拍幾張合併（電擊珠、黏附地形會閃）。first：已經拍好的第一張（判斷戰鬥時拍的），直接沿用。"""
@@ -1304,6 +1329,18 @@ class App:
                 if k not in self._scan_wind and (k not in sc or not sc[k]):
                     sc[k] = v
         self._scan_scorch = sc
+        # 封印石陣（使用者 2026-12-22）：裡面的珠子可以移動、經過，不能消除（求解器 --dead）；光帶會流動 → 顏色用多張投票
+        votes = {}
+        for m in imgs:
+            for k, v in find_seal_array(m, self.geo).items():
+                if k not in self._scan_wind:
+                    votes.setdefault(k, []).append(v)
+        sa = {}
+        for k, vs in votes.items():
+            vs = [v for v in vs if v] or [0]
+            sa[k] = max(vs, key=vs.count)
+        self._scan_sealarr = sa
+        sc = {**sc, **sa}
         for (r, c), v in sc.items():
             board[r, c] = v
             self._scan_under[r, c] = 0
@@ -1567,6 +1604,8 @@ class App:
         b = read_board_hue(img, self.geo)
         for (r, c), v in find_scorch(img, self.geo).items():   # 灼熱地型：翅膀蓋住，色相讀不準
             b[r, c] = v
+        for (r, c), v in find_seal_array(img, self.geo).items():   # 封印石陣：光帶蓋住，都會讀成水
+            b[r, c] = v
         return b
 
     def _clear_scan(self):
@@ -1578,6 +1617,7 @@ class App:
             setattr(self, k, set())
         self._scan_noclear = {}
         self._scan_scorch = {}
+        self._scan_sealarr = {}
         self._scan_startend = (None, None)
         self._scan_streamer, self._scan_zone, self._scan_barrier = None, set(), False
 
@@ -1829,7 +1869,8 @@ class App:
                             | {int(board[r][c]) for r, c in marks.get("banned", ()) if 1 <= board[r][c] <= 6})
         elec = set(marks.get("elec", ())) if p["electric"] else set()
         elec |= set(marks.get("weather", ())) if p["weathered"] else set()   # 風化石同樣：不碰、要消
-        dead = sorted(set(marks.get("shatter", ())) | set(map(tuple, marks.get("scorch", ()))))   # 灼熱地型：裡面的珠子不能消除
+        dead = sorted(set(marks.get("shatter", ())) | set(map(tuple, marks.get("scorch", ())))
+                      | set(map(tuple, marks.get("sealarr", ()))))   # 灼熱地型、封印石陣：裡面的珠子不能消除
         forbid = sorted(set(marks["forbid"]) | elec | set(marks.get("wind", ())) | set(marks.get("miasma", ())) | (
             {(int(r), int(c)) for r, c in zip(*np.nonzero(board == 0))} - set(dead)   # 碎裂位置可以經過
             - {tuple(x) for x, _ in marks.get("noclear", ())}   # 音樂石 / 禁消石可以移動
@@ -2046,6 +2087,11 @@ class App:
                     self.log(f"灼熱地型 {len(new_sc)} 格：" + "、".join(f"({r + 1},{c + 1})" for r, c in sorted(new_sc))
                              + "（可以起手、經過，停在裡面的珠子不能消除）")
                 self._scorch_logged = new_sc
+            new_sa = set(self._scan_sealarr)
+            if new_sa != getattr(self, "_sealarr_logged", set()):
+                self.log("封印石陣：第 " + "、".join(str(r + 1) for r in sorted({r for r, _ in new_sa}))
+                         + " 列（可以移動、經過，停在裡面的珠子不能消除）" if new_sa else "封印石陣已解除")
+                self._sealarr_logged = new_sa
             new_hole = set(self._scan_hole)
             if new_hole != getattr(self, "_hole_logged", set()):
                 if new_hole:
@@ -2137,6 +2183,7 @@ class App:
         m["banned"] = sorted(self._scan_banned)
         m["shatter"] = sorted(self._scan_shatter)
         m["scorch"] = sorted(self._scan_scorch)
+        m["sealarr"] = sorted(self._scan_sealarr)
         m["wind"] = sorted(self._scan_wind)
         if self._scan_race:                  # 種族符石：跟著珠子移動，有偵測到就用這次辨識的位置，沒有就用手動標記
             m["race"] = sorted(self._scan_race)
@@ -2405,6 +2452,7 @@ class App:
             self.post(self._set_board, img, board, result, locked)
             if self.stop_evt.is_set():
                 break
+            self._save_turn(img, board, runner)
             turn += 1
             if runner is not None:
                 runner.next_turn()
@@ -2680,8 +2728,27 @@ class App:
         self._enemy_armed = False
         self._loot_prev = None
         self._gone_undo = self._turn_starts = None
+        self._bars_seen = (None, 0)
         self.post(self.log, "script：重新開始這一關，從第 1 場開始")
         self.post(self._update_script_label, runner.position())
+
+    def _save_turn(self, img, board, runner):
+        """自動模式每回合轉珠前的畫面和讀到的盤面存到 samples/turns/（最多 150 張；使用者 2026-12-22：要能逐關檢查珠子判斷）。
+        檔名：日期_時間_第幾場_盤面（5 列用 - 隔開，數字是盤面編碼）.jpg"""
+        try:
+            d = os.path.join(HERE, "samples", "turns")
+            os.makedirs(d, exist_ok=True)
+            files = sorted(f for f in os.listdir(d) if f.endswith(".jpg"))
+            for f in files[:max(0, len(files) - 149)]:
+                os.remove(os.path.join(d, f))
+            pos = runner.position().replace(":", "t") if runner is not None else "auto"
+            rows = "-".join("".join("0123456789ab"[int(v)] for v in row) for row in np.asarray(board))
+            ok_, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            if ok_:
+                with open(os.path.join(d, f"{time.strftime('%m%d_%H%M%S')}_{pos}_{rows}.jpg"), "wb") as fh:
+                    fh.write(buf.tobytes())
+        except Exception:
+            pass
 
     def _save_transition(self, probe):
         """script 模式換場中的畫面存到 samples/wave_live/（每秒最多 1 張、最多 400 張；換場判斷出錯時查）。"""
@@ -2723,6 +2790,7 @@ class App:
             runner.new_wave(cur)
         elif runner.turn > 0 and "橫幅" in why:
             # 已經在這一場轉過珠，又看到這一場的橫幅 → 之前提早換場了（例如金幣判斷誤判），這一場從頭算
+            self._bars_seen = (None, 0)
             runner.new_wave(cur)
         self.post(self.log, f"script：第 {cur} 場" + (f"（共 {tot} 場）" if tot else "") + f"　{why}")
         self.post(self._update_script_label, runner.position())
@@ -2730,6 +2798,22 @@ class App:
     def _script_turn(self, runner, board, p, img, source):
         """依 script 決定這回合：先做技能類指令，再回傳 (p, 轉珠方式)。回傳 None = 要停止自動模式。"""
         n_bars = battle_wave.enemy_bars(img)
+        want = runner.bars_in_script(runner.wave)
+        if want >= 2 and runner.bars_total is None:
+            # 這一場第一次數血條，比 script 寫的少：可能被特效蓋住 → 再拍最多 2 張確認（總條數錯了就不會換到 R6-2）
+            self._save_transition(img)
+            for _ in range(2):
+                if self.stop_evt.is_set() or n_bars >= want:
+                    break
+                try:
+                    pr = self._probe(source)
+                except Exception:
+                    continue
+                if in_battle(pr, self.geo):
+                    n_bars = max(n_bars, battle_wave.enemy_bars(pr))
+            got = max(n_bars, self._bars_seen[1] if self._bars_seen[0] == runner.wave else 0)
+            if got < want:
+                self.post(self.log, f"script：第 {runner.wave} 場寫到第 {want} 條血，但目前只看到 {got} 條（之後看到更多條會更正）")
         if n_bars > 0:
             self._enemy_armed = True
         self._zero_run = self._enemy_run = 0
@@ -2746,7 +2830,7 @@ class App:
         prev_ts = getattr(self, "_turn_starts", None)
         few = bool(prev_ts and prev_ts[0] == runner.wave and battle_wave.partial_kill(prev_ts[2], starts))
         self._turn_starts = (runner.wave, runner.turn, starts)
-        sb = runner.set_bars(n_bars)
+        sb = runner.set_bars(n_bars, self._bars_seen[1] if self._bars_seen[0] == runner.wave else 0)
         if sb == "wave":
             self._wave_seen = None
             self.post(self.log, f"script：敵人血條變多（{n_bars} 條）→ 換場沒抓到，現在是第 {runner.wave} 場")
@@ -3370,6 +3454,7 @@ class App:
             self._zero_run = self._enemy_run = 0
             self._enemy_armed = False
             self._loot_prev = None
+            self._bars_seen = (None, 0)
             self.log(f"關卡 script「{sc.title}」：從第 {start} 場第 1 回合開始（看到「Battle NN/MM」橫幅會自動更新場次）")
             self._update_script_label(runner.position())
         if self.v_mode.get() == "auto":

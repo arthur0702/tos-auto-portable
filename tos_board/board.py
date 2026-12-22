@@ -1649,6 +1649,49 @@ def find_scorch(img, geo=None):
     return out
 
 
+def seal_array_color(cell):
+    """封印石陣底下的珠子顏色：光帶只蓋住格子中間，看下緣（高 78~93%、寬 28~72%）飽和像素的平均色相。
+    實測（samples/seal_array 三張）：水 102~105、火 175~176、木 68~77、光 15~17、心 154~166、強化心 175~177；暗還沒看過
+    （一般盤面 134~141）。火和強化心色相一樣（強化火下緣也發白，飽和比例 0.82~0.91 分不開；2026-12-22 實機強化火都讀成心）
+    → 看上緣（高 8~19%、寬 28~61%，光帶和種族徽章都蓋不到）飽和的紅色像素：火 0.20~0.39（強化也是）、心 0。看不出來回傳 0。"""
+    n = cell.shape[0]
+    hsv = cv2.cvtColor(cell[int(n * .78):int(n * .93), int(n * .28):int(n * .72)], cv2.COLOR_BGR2HSV).reshape(-1, 3).astype(int)
+    m = (hsv[:, 1] >= 110) & (hsv[:, 2] >= 90)
+    if m.mean() < 0.15:
+        return 0
+    a = hsv[m, 0] * np.pi / 90
+    h = (np.degrees(np.arctan2(np.sin(a).mean(), np.cos(a).mean())) / 2) % 180
+    if h >= 168 or h < 10:
+        t = cv2.cvtColor(cell[int(n * .08):int(n * .19), int(n * .28):int(n * .61)], cv2.COLOR_BGR2HSV).astype(int)
+        red = ((t[..., 0] <= 22) | (t[..., 0] >= 172)) & (t[..., 1] >= 110) & (t[..., 2] >= 90)
+        return 2 if red.mean() >= 0.10 else 6
+    return 4 if h < 39 else 3 if h < 88 else 1 if h < 122 else 5 if h < 149 else 6
+
+
+def find_seal_array(img, geo=None):
+    """封印石陣地型（使用者 2026-12-22；實機 samples/seal_array，第 4、5 列）：整列蓋一條會左右流動的亮藍色符文光帶，
+    中間圓圈的數字 = 還維持幾回合，數完就解除。→ {(r, c): 底下珠子的顏色}。
+    整列判斷亮藍色（色相 88~112、飽和 ≥60、亮度 ≥200）：中間 25~61% 高 ≥0.5（實測 0.6~0.8）、上下緣 ≤0.12（0~0.03）、
+    珠子之間的縫隙（珠子本身再藍也不會有）平均 ≥0.4（0.57~0.63）。只看過橫的整列。"""
+    g = geo or load_or_locate(img)
+    C, out = g["cell"], {}
+    for r in range(H):
+        y0, x0 = int(g["top"] + r * C), int(g["left"])
+        row = img[y0:y0 + int(C), x0:x0 + int(C * W)]
+        if row.shape[0] < 20 or row.shape[0] < int(C) - 2:
+            continue
+        h, s, v = cv2.split(cv2.cvtColor(row, cv2.COLOR_BGR2HSV))
+        cy = (h >= 88) & (h <= 112) & (s >= 60) & (v >= 200)
+        a, b, k, w = int(C * .25), int(C * .61), int(C * .08), max(1, int(C * .067))
+        if cy[a:b].mean() < 0.5 or max(cy[:k].mean(), cy[-k:].mean()) > 0.12:
+            continue
+        if np.mean([cy[a:b, int(c * C) - w:int(c * C) + w].mean() for c in range(1, W)]) < 0.4:
+            continue
+        for c in range(W):
+            out[(r, c)] = seal_array_color(row[:, int(c * C):int((c + 1) * C)])
+    return out
+
+
 def find_holes(img, geo=None, board=None):
     """黑洞地形：珠子後面（格子背景）有一圈深紫色漩渦。可以正常轉珠、經過，但轉珠不能在黑洞格結束。
     回傳 {(r, c)}。判斷（1080 寬，實測 samples/hole/h0~2，6 格）：

@@ -305,9 +305,14 @@ class Runner:
         self.bar = bar if bar is not None else self.bar + 1
         self.bar_turn = 0
 
-    def set_bars(self, n):
+    def bars_in_script(self, wave):
+        """script 裡第 wave 場寫到第幾條血（R6-2 → 2；沒寫血條 → 0）。"""
+        return max(set().union(*[r.bars_at(wave or 0) for r in self.script.rules]) or {0})
+
+    def set_bars(self, n, seen=0):
         """畫面上還有 n 條血（battle_wave.enemy_bars）。這一場第一次讀到的數目 = 總條數；
-        第幾條 = 總條數 − 剩下的 + 1。n = 0（看不到）就不改。回傳 True = 換到下一條血、"wave" = 血條變多 → 換到下一場。"""
+        第幾條 = 總條數 − 剩下的 + 1。n = 0（看不到）就不改。
+        seen = 這一場其他截圖看過最多幾條（第一次讀的那張可能被特效蓋住，少讀一條）。回傳 True = 換到下一條血、"wave" = 血條變多 → 換到下一場。"""
         if n <= 0:
             return False
         if self.last_bars is not None and n > self.last_bars:
@@ -317,8 +322,7 @@ class Runner:
             self.bars_total, self.bar_known, self.last_bars = n, True, n
             return "wave"
         self.last_bars = n
-        if self.bars_total is None or n > self.bars_total:
-            self.bars_total = n
+        self.bars_total = max(self.bars_total or 0, n, seen)
         self.bar_known = True
         bar = self.bars_total - n + 1
         if bar != self.bar:

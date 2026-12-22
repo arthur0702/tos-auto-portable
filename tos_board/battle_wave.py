@@ -200,8 +200,10 @@ def read_banner(img):
     if digits is None:
         return read_wave(img)
     ds = [_digit(d[4]) for d in digits]
-    cur = None if None in ds[:2] else ds[0] * 10 + ds[1]
     tot = None if None in ds[2:] else ds[2] * 10 + ds[3]
+    if ds[0] is None and ds[1] is not None and tot is not None and tot < 10:
+        ds[0] = 0   # 總場數不到 10 場 → 十位一定是 0（2026-12-22 實機：橫幅滑動中，第一個 0 被畫面左邊切掉一半）
+    cur = None if None in ds[:2] else ds[0] * 10 + ds[1]
     return cur, tot
 
 
@@ -211,10 +213,15 @@ def learn(img, cur, tot=None):
     if digits is None:
         return learn_wave(img, cur, tot)
     want = [cur // 10, cur % 10] + ([tot // 10, tot % 10] if tot is not None else [None, None])
+    seen = [_digit(d[4]) for d in digits]
+    if any(w is not None and s is not None and s != w for s, w in zip(seen, want)):
+        return 0   # 有認得的數字和答案不一樣 = 答案（上一場 + 1 猜的）是錯的，不能學
+        # （2026-12-22 實機：「03」的 0 被切掉、猜成第 2 場，把 3 學成 2，之後每局第 3 場都讀成第 2 場）
+    known = {t[0] for t in _templates()}
     os.makedirs(DIGIT_DIR, exist_ok=True)
     n = 0
     for d, w in zip(digits, want):
-        if w is None or _digit(d[4]) == w:
+        if w is None or w in known:   # 已經有範本的數字不再學（認不得通常是被切掉 / 蓋住）
             continue
         k = len(glob.glob(os.path.join(DIGIT_DIR, f"{w}_*.png")))
         cv2.imwrite(os.path.join(DIGIT_DIR, f"{w}_{k}.png"), _norm(d[4]))
