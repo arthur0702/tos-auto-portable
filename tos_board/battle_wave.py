@@ -83,10 +83,10 @@ def _number_glyphs(img):
     last = g[-5:]
     slash = last[2]
     digits = last[:2] + last[3:]
-    if not all(slash[3] > d[3] * 1.12 for d in digits):   # 斜線比數字高（118 vs 94）
+    if not all(slash[3] > d[3] * 1.08 for d in digits):   # 斜線比數字高（118 vs 94；「4」是 116 vs 102）
         return None
     hs = [d[3] for d in digits]
-    if max(hs) - min(hs) > 8:
+    if max(hs) - min(hs) > 14:   # 「4」比其他數字高 10 px（2026-12-22 實機 Battle 04/05，原本 8 → 整個橫幅沒看到）
         return None
     return digits
 
@@ -229,14 +229,14 @@ WARNING_MIN = 0.70
 
 def read_warning(img):
     """Boss 那一場的「WARNING」橫幅（藍色帶、黑字，samples/wave/r059；比對 1.00，其他截圖 ≤0.37）。"""
-    t = cv2.imread(os.path.join(WAVE_DIR, "warning.png"), cv2.IMREAD_GRAYSCALE)
-    if t is None:
-        return False
     g = _wave_gray(img)
     band = g[int(g.shape[0] * 0.19):int(g.shape[0] * 0.31)]
-    if band.shape[0] < t.shape[0]:
-        return False
-    return cv2.matchTemplate(band, t, cv2.TM_CCOEFF_NORMED).max() >= WARNING_MIN
+    for name in ("warning.png", "warning_red.png"):   # 紅底黑字的樣式：2026-12-22 實機 samples/wave_fast/1222_214110
+        t = cv2.imread(os.path.join(WAVE_DIR, name), cv2.IMREAD_GRAYSCALE)
+        if t is not None and band.shape[0] >= t.shape[0] \
+                and cv2.matchTemplate(band, t, cv2.TM_CCOEFF_NORMED).max() >= WARNING_MIN:
+            return True
+    return False
 
 
 def _fill_run(row):

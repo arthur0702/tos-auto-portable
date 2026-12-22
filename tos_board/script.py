@@ -8,6 +8,8 @@
     R6      拉隊長走整版
     R7-1    空轉
     R7-2    龍刻能力,空轉
+    R8      x
+    R9
     # 井號後面是註解
 
 選擇器：
@@ -27,7 +29,10 @@
     卡3技:光心光心光心    放完技能後，依序點盤面上對應顏色的珠子（水火木光暗心）
     卡6技/翼神龍         技能視窗有好幾個技能可以選時，選名字是「翼神龍」的那個
     開龍刻能力 / 龍刻能力 點第 6 張卡上面的龍刻圖示
+  等待類（單獨寫，不能和其他指令一起）
+    x / X                敵人會自己死亡：不轉珠、不放技能，等到過關（換場）為止
   轉珠類
+    （空白）             只寫場次、後面沒有指令 = 正常轉珠（和「用力轉」一樣）
     依1.6/2.6/3.6/3.5    照指定的路徑轉珠：「列.欄」（1-based），用 / 隔開，每一步要相鄰（可以斜走）
     拉卡6依1.6/2.6/3.6   從第 6 張角色卡拉下來（接第 1 列）再照路徑走；拉隊長依… = 拉卡1依…
     空轉                 隨便交換兩顆相鄰的珠子讓回合過去，消到珠也沒關係
@@ -44,7 +49,7 @@
 import re
 
 ACTION_KINDS = ("skill", "card", "dragon")    # 每條規則只做一次
-MOVE_KINDS = ("pass", "pass_safe", "route", "first", "max", "pull", "pull_all", "pull_first", "pull_clear")   # 每回合都套用
+MOVE_KINDS = ("wait", "pass", "pass_safe", "route", "first", "max", "pull", "pull_all", "pull_first", "pull_clear")   # 每回合都套用
 
 COLOR_CHARS = {"水": 1, "火": 2, "木": 3, "光": 4, "暗": 5, "心": 6}
 COLOR_NAMES = {v: k for k, v in COLOR_CHARS.items()}
@@ -145,6 +150,8 @@ def parse_command(tok):
         return ("route", tuple(cells))
     if t in ("開龍刻能力", "龍刻能力", "龍刻", "開龍刻"):
         return ("dragon",)
+    if t in ("x", "X", "ｘ", "Ｘ"):     # 敵人會自己死亡，等過關（使用者 2026-12-22）
+        return ("wait",)
     if t == "空轉":
         return ("pass",)
     if t in ("不消珠", "不消除"):
@@ -220,9 +227,12 @@ def parse(text):
             wave, wave_to, bar, turn, bar_from = parse_selector(head)
             body = parts[1] if len(parts) > 1 else ""
             toks = [t for t in re.split(r"[,，、]", body) if t.strip()]
-            if not toks:
+            if not toks and body.strip():
                 raise ScriptError("沒有指令")
-            cmds = [parse_command(t) for t in toks]
+            # 只寫場次、後面空白 = 正常轉珠（使用者 2026-12-22）
+            cmds = [parse_command(t) for t in toks] or [("max",)]
+            if ("wait",) in cmds and len(cmds) > 1:
+                raise ScriptError("x（等敵人自己死亡）要單獨寫，不能和其他指令一起")
         except ScriptError as e:
             raise ScriptError(f"第 {no} 行：{e}") from None
         moves = [c for c in cmds if c[0] in MOVE_KINDS]
@@ -242,6 +252,8 @@ def describe(cmd):
         return f"卡{cmd[1] + 1}"
     if k == "dragon":
         return "開龍刻能力"
+    if k == "wait":
+        return "等敵人自己死亡（不轉珠）"
     if k == "pass":
         return "空轉"
     if k == "pass_safe":
@@ -344,6 +356,13 @@ class Runner:
         actions = [c for c in rule.commands if c[0] in ACTION_KINDS] if self._key(rule) not in self.done else []
         moves = [c for c in rule.commands if c[0] in MOVE_KINDS]
         return actions, (moves[0] if moves else ("max",)), rule
+
+    def waits_at(self, wave):
+        """第 wave 場現在是不是寫 x（等敵人自己死亡）。不是目前這一場時看它的第 1 回合。"""
+        if wave == self.wave:
+            return self.plan()[1][0] == "wait"
+        rule = self.script.lookup(wave, 1, 1, 1)
+        return rule is not None and ("wait",) in rule.commands
 
     def actions_done(self, rule):
         if rule is not None:

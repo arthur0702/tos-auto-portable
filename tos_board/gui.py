@@ -1610,6 +1610,7 @@ class App:
         self._blood = False
         last_blood, blood_tries = None, 0
         last_fast, fast_tries = None, 0
+        last_nb, self._x_board = None, False
         if self.geo is None and fast:
             fast = False
         last, t0 = None, time.time()
@@ -1672,6 +1673,21 @@ class App:
             if waiting_battle:
                 self.post(self.log, "已進入關卡，開始辨識")
                 waiting_battle = False
+            rn = self._script_runner
+            if rn is not None and self.geo is not None \
+                    and rn.waits_at(self._wave_seen[0] if self._wave_seen else rn.wave):
+                # script 寫 x（等敵人自己死亡）：不轉珠，不用辨識盤面（完整辨識要好幾秒，2026-12-22 實機每場只有約 7 秒，
+                # 第 2、3 場的橫幅在辨識時過去）。敵人血條數連續 2 張一樣就回傳
+                nb = battle_wave.enemy_bars(probe)
+                if nb > 0:
+                    self._enemy_armed = True
+                if nb == last_nb:
+                    self._fast_board, self._qmark, self._x_board = True, False, True
+                    self.post(self._show_shot, probe)
+                    return probe, self._read_hue(probe)
+                last_nb = nb
+                time.sleep(0.1)
+                continue
             if is_blood_domain(probe, self.geo):
                 # 全版血域地型：可以轉珠，這回合隨便空轉（使用者 2026-12-12）。不做完整辨識，連續兩張顏色一樣就轉；
                 # 血域會動，一直不一樣時看 5 張就算（空轉不需要每格都對）
@@ -2289,11 +2305,12 @@ class App:
                 acts_, mv_, _ = self._script_runner.plan()
                 # 要放技能的回合：放完會重新辨識盤面，放之前只要確認可以操作（快速辨識就夠）
                 fast = (bool(acts_) and all(c[0] in ("skill", "card", "dragon") for c in acts_)) \
-                    or (not acts_ and mv_[0] in ("pass", "pass_safe", "route", "pull", "pull_all"))
+                    or (not acts_ and mv_[0] in ("wait", "pass", "pass_safe", "route", "pull", "pull_all"))
             img, board = self._wait_stable(source, fast=fast)
             if img is None:
                 break
-            if self._qmark:   # ?號珠：先移動一格揭開盤面，再算、再轉完
+            if self._qmark and not (self._script_runner is not None
+                                    and self._script_runner.waits_at(self._script_runner.wave)):   # ?號珠：先移動一格揭開盤面，再算、再轉完
                 turn += 1
                 self._qmark_turn(source, p, img)
                 self.post(self._after_drag)
@@ -2305,7 +2322,8 @@ class App:
             p_turn = p
             if runner is not None:
                 self._script_new_wave(runner)
-                if self._fast_board and runner.turn == 0 and not p.get("script_quick", False):
+                if self._fast_board and runner.turn == 0 and not p.get("script_quick", False) \
+                        and not runner.waits_at(runner.wave):
                     # 每一場第 1 回合完整辨識一次（炸彈、爆風、瘴氣…不能碰的地形快速辨識看不到），之後同一場沿用
                     # 前一張截圖也是亮的戰鬥畫面就拿來當第二張（不用再拍一張，省約 0.85 秒）
                     pp = getattr(self, "_prev_probe", None)
@@ -2324,6 +2342,14 @@ class App:
                 p_turn, move = got
                 if self.stop_evt.is_set():
                     break
+                if move[0] == "wait":   # x：敵人會自己死亡 → 不碰畫面，等過關（使用者 2026-12-22）
+                    self._wait_enemy_die(source, runner)
+                    continue
+                if self._x_board and move not in ("skill_only", "recheck"):
+                    # 等盤面時以為是 x 的場次（沒有辨識盤面），結果不是 → 重新等盤面，不能用這張轉珠
+                    self._x_board = False
+                    self._need_full = True
+                    continue
                 if move == "skill_only":
                     # 只寫技能的行：技能會打死怪、直接換場 → 不轉珠，看著畫面等換場（最多 15 秒）；
                     # 等不到（怪沒死）就照預設（用力轉），下一圈重新等盤面、完整辨識
@@ -2410,6 +2436,41 @@ class App:
         self.post(self.log, "自動模式已停止")
         self.post(self._set_state, "idle")
 
+    def _wait_enemy_die(self, source, runner, secs=8.0):
+        """script 的 x：敵人會自己死亡，不轉珠、不放技能，看著畫面等換場。看到換場、血條變少 / 變多、離開戰鬥 2 秒（過關結算、
+        GAME OVER）或過了 secs 秒就回傳；job_auto 重新確認盤面、第幾場（漏拍的換場在 _script_turn 用血條數 / 金幣補救），
+        還是這一場就再等。一直沒過關也不會轉珠，每 30 秒寫一次 log。"""
+        self._expect_board = None
+        before = self._wave_seen
+        bars0 = getattr(runner, "last_bars", None) or 0
+        if self._wait_since is None or self._wait_since[0] != runner.wave:
+            self._wait_since = [runner.wave, time.time(), time.time()]
+        diff, seen, out = 0, None, None
+        end = time.time() + secs
+        while not self.stop_evt.is_set() and time.time() < end and self._wave_seen == before:
+            self._watch(source, 0.3)
+            now = time.time()
+            if now - self._wait_since[2] >= 30:
+                self._wait_since[2] = now
+                self.post(self.log, f"script：第 {runner.wave} 場寫 x，已等 {now - self._wait_since[1]:.0f} 秒還沒過關，"
+                                    "繼續等（不轉珠；要自己處理請按「停止」）")
+            pr = getattr(self, "_last_probe", None)
+            if pr is None or pr is seen:
+                continue
+            seen = pr
+            if not in_battle(pr, self.geo):
+                out = out or now
+                if now - out >= 2:
+                    return
+                continue
+            out = None
+            n = battle_wave.enemy_bars(pr) if not self._is_switching(pr) else 0
+            if n > 0:
+                self._enemy_armed = True
+            diff = diff + 1 if bars0 and n > 0 and n != bars0 else 0
+            if diff >= 2:
+                return
+
     def job_resolve(self, board, p, marks, seq):
         result = self._solve(board, p, marks)
         if seq == self.solve_seq:   # 計算期間又改了盤面就丟棄
@@ -2466,6 +2527,7 @@ class App:
                  "　　　卡6技/翼神龍（好幾個技能時選這個名字）\n"
                  "轉珠：依1.6/2.6/3.6（照路徑，列.欄；拉卡6依1.6/2.6 = 從第 6 張卡拉下來再照路徑）　空轉（消到珠也沒關係）　不消珠（空轉而且不能消到珠）　1c（首消 1 combo）　用力轉（預設）\n"
                  "　　　拉隊長（隊長往下 1 格）　拉隊長走整版　拉隊長1c　拉隊長消除（首消隊長的角色珠）\n"
+                 "等待：x（敵人會自己死亡，不轉珠、等過關；要單獨寫）　場次後面空白 = 正常轉珠\n"
                  "技能類每條規則只做一次；轉珠類每回合套用。# 後面是註解")
         ttk.Label(top, text=help_, foreground="#555", justify="left").grid(row=1, column=0, columnspan=3,
                                                                           sticky="w", padx=6)
@@ -2564,20 +2626,24 @@ class App:
             self._zero_run, self._enemy_run = self._zero_run + 1, 0
         else:
             self._zero_run, self._enemy_run = 0, self._enemy_run + 1
-            if self._enemy_run >= 2:
+            # 寫 x 的場次敵人很快就自己死掉，可能只拍到一張 → 看到一張就算
+            if self._enemy_run >= (1 if runner.waits_at(last) else 2):
                 self._enemy_armed = True
         bn = battle_wave.read_banner(probe)
         if bn is None and battle_wave.read_warning(probe):
             bn = ("boss", None)
         if bn is None:
             # 這一場要轉過珠或放過技能（2026-12-16：只寫技能的行，技能直接打死怪就換場，一次都沒轉珠）
-            acted = runner.turn > 0 or getattr(self, "_acted_wave", None) == runner.wave
+            acted = runner.turn > 0 or getattr(self, "_acted_wave", None) == runner.wave \
+                or runner.waits_at(runner.wave)   # x：敵人自己死亡，不用轉珠也會換場
             if self._zero_run >= 2 and self._enemy_armed and acted \
                     and not (runner.total and last >= runner.total):   # 最後一場打完（過關）不再往下數
                 self._enemy_armed = False
                 self._wave_seen = (last + 1, runner.total, "敵人不見了（換場），當作下一場")
             return
         cur, tot = bn
+        new_banner = time.time() - self._banner_t > 3.0   # 同一個橫幅只出現約 1 秒；隔 3 秒以上又看到 = 新的一場
+        enemy_was, self._banner_t = self._enemy_armed, time.time()
         self._enemy_armed = False   # 這次換場已經有橫幅：敵人要重新出現（再一次換場）才再用「敵人不見了」
         if tot:
             runner.total = tot
@@ -2588,10 +2654,11 @@ class App:
             self._wave_seen = (cur, runner.total, "「WARNING」= 最後一場" if runner.total else "「WARNING」，上一場 + 1")
             return
         if cur is None:
-            if seen and isinstance(seen[0], int) and seen[2] and seen[2].startswith("讀到"):
+            if seen and isinstance(seen[0], int) and seen[2] and seen[2].startswith("讀到") and not new_banner:
                 return   # 同一個橫幅的下一張（數字還是不認得）：沿用
             # 這一場還沒轉過珠（剛開始 / 重新開始）：橫幅就是這一場（例：「WAVE 1/6」）；這次換場已經猜過：用猜的；否則上一場 + 1
-            fresh = runner.turn == 0 and getattr(self, "_acted_wave", None) != runner.wave
+            fresh = runner.turn == 0 and getattr(self, "_acted_wave", None) != runner.wave \
+                and not (enemy_was and runner.waits_at(runner.wave))   # x 的場次不會轉珠：看過敵人就算打過
             cur = last if ((seen is None and fresh) or guessed) else last + 1
             n = battle_wave.learn(probe, cur, tot)
             self._wave_seen = (cur, tot, f"讀到橫幅但數字還不認得，當作第 {cur} 場（學了 {n} 個數字）")
@@ -2607,6 +2674,7 @@ class App:
             return
         runner.done.clear()
         runner.new_wave(1)
+        self._wait_since = self._wait_logged = None
         self._wave_seen, self._dim_since = None, None
         self._zero_run = self._enemy_run = 0
         self._enemy_armed = False
@@ -2701,8 +2769,8 @@ class App:
         if not settled:
             loot = None
         prev = self._loot_prev
-        if loot is not None and sb != "wave" and prev is not None and prev[1] == runner.wave and prev[2] < runner.turn \
-                and runner.turn > 0 and not (runner.total and runner.wave >= runner.total) \
+        if loot is not None and sb != "wave" and prev is not None and prev[1] == runner.wave \
+                and (prev[2] < runner.turn and runner.turn > 0 or runner.waits_at(runner.wave)) and not (runner.total and runner.wave >= runner.total) \
                 and battle_wave.loot_changed(prev[0], loot) and n_bars > 0 and (blen >= prev[3] - 10 or blen >= 660 or battle_wave.full_bar(img)) \
                 and not few:   # 同一場好幾隻只死幾隻（剩下的血條位置沒變）：金幣也會變，不是換場
             runner.new_wave(runner.wave + 1)
@@ -2716,9 +2784,11 @@ class App:
         actions, move, rule = runner.plan()
         pos = runner.position()
         self.post(self._update_script_label, pos)
-        if rule is not None:
+        key = (runner.wave, runner.bar, runner.turn) if move[0] == "wait" else None
+        if rule is not None and (key is None or key != self._wait_logged):   # x 每 8 秒重新確認一次，同一場只寫一次 log
             self.post(self.log, f"script {pos}：第 {rule.line_no} 行「{rule.text}」→ "
                                 + "、".join(stage_script.describe(c) for c in actions + [move]))
+        self._wait_logged = key
         for cmd in actions:
             if self.stop_evt.is_set():
                 return None
@@ -2764,6 +2834,10 @@ class App:
         return res
 
     _pass_ignored = 0
+    _wait_since = None     # script 的 x：[第幾場, 開始等的時間, 上次寫 log 的時間]
+    _wait_logged = None
+    _x_board = False       # 這次的盤面是 x 的場次拿的（沒有確認穩定，不能拿來轉珠）
+    _banner_t = 0.0        # 上次看到「Battle / WAVE N/M」橫幅的時間
     _loot_prev = None
     _expect_board = None
 
@@ -3291,6 +3365,7 @@ class App:
                 start = 1
             runner.new_wave(start)
             self._script_runner = runner
+            self._wait_since = self._wait_logged = None
             self._wave_seen, self._dim_since = None, None
             self._zero_run = self._enemy_run = 0
             self._enemy_armed = False
